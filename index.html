@@ -368,7 +368,7 @@ function renderHome(){
    <ul><li>كل سؤال ليه وقت، ولما الوقت يخلص بنعدّي للي بعده.</li><li>مفيش رجوع لسؤال فات، والخروج من الصفحة بيتسجل.</li><li>أنواع الأسئلة: مواقف، اكتشف الغلطة، اختيار متعدد (الغلط بيخصم)، مطابقة، سبب ونتيجة، ورتّب.</li><li>في المواقف فيه أكتر من إجابة معقولة؛ اختار <b>أحسن</b> تصرف.</li></ul></details>
   <button class="btn full big" id="start" disabled>🚀 ابدأ التقييم</button>
   <p class="small mut center" id="shint">اكتب كودك واختار فئتك الأول</p></div>
- ${LS.get('rx_local',[]).length?`<div class="card"><div class="row nowrap"><div style="flex:1"><b>📤 للمديرين: ابعت النتايج لهشام</b><div class="small mut">على الجهاز ده ${LS.get('rx_local',[]).length} نتيجة. الملف بيتبعت على الواتساب أو الإيميل.</div></div><button class="btn sec" id="hexp">تصدير</button></div></div>`:''}
+ ${LS.get('rx_local',[]).length?`<div class="card"><div class="row nowrap"><div style="flex:1"><b>📤 للمديرين: ابعت النتايج لهشام</b><div class="small mut">على الجهاز ده ${LS.get('rx_local',[]).length} نتيجة. ابعت الملف لهشام على واتساب <b class="num" dir="ltr">${HPHONE}</b> · <a href="https://wa.me/${HWA}" target="_blank" rel="noopener">افتح المحادثة</a></div></div><button class="btn sec" id="hexp">تصدير</button></div></div>`:''}
  <p class="small mut center">بنك الأسئلة: ${nQ}+ سؤال · ${Object.keys(GEN).length} مولد أسئلة بأرقام متغيرة</p>`;
  if($('#hexp'))$('#hexp').onclick=exportLocal;
  $('#go').onclick=onCode;$('#hr').onkeydown=e=>{if(e.key==='Enter')onCode()};
@@ -560,6 +560,7 @@ function renderResult(rec){
  <button class="btn wa" id="swa">واتساب لمدير الفرع/المنطقة</button><button class="btn sec" id="sem">✉️ إيميل</button>
  <button class="btn sec" id="spdf">📄 تنزيل PDF</button><button class="btn ghost" id="snew">امتحان جديد</button></div>
  <button class="btn full" id="sexp2" style="margin-top:10px">📤 ابعت نتايج الجهاز ده لهشام (ملف)</button>
+ <div class="small mut" style="margin-top:6px;text-align:center">ابعت الملف لهشام على واتساب <b class="num" dir="ltr">${HPHONE}</b> · <a href="https://wa.me/${HWA}" target="_blank" rel="noopener">افتح محادثة هشام</a></div>
  <div class="small mut" id="sync" style="margin-top:10px"></div></div>`;
  $('#swa').onclick=()=>window.open('https://wa.me/?text='+encodeURIComponent(shareText(rec)),'_blank');
  $('#sem').onclick=()=>location.href='mailto:?subject='+encodeURIComponent('تقرير تقييم المستشار – '+rec.name)+'&body='+encodeURIComponent(shareText(rec).replace(/\*/g,''));
@@ -579,6 +580,7 @@ function syncStatus(){const s=$('#sync');if(!s)return;const n=LS.get('rx_queue',
 window.addEventListener('online',flush);setInterval(flush,30000);
 
 // ═══════════ الإدارة
+const HPHONE='01062567082',HWA='201062567082';
 const ADMIN_U='hesham',ADMIN_H=window.RX_ADMIN_HASH;
 function renderLogin(){setNav('admin');
  $('#login').innerHTML=`<div class="card" style="max-width:420px;margin:30px auto"><div style="text-align:center"><img src="${AV('wave')}" style="width:110px"></div><h2 style="text-align:center">دخول الداشبورد</h2>
@@ -736,9 +738,9 @@ async function exportLocal(){const recs=LS.get('rx_local',[]);if(!recs.length){t
  const name=`نتايج-تقييم-${(br.length===1?br[0]:recs.length+'-موظف').replace(/[\\/:*?"<>|]/g,'-')}-${d}.json`;
  const blob=new Blob([JSON.stringify({src:'raya-assessment',v:1,at:Date.now(),n:recs.length,recs})],{type:'application/json'});
  const file=new File([blob],name,{type:'application/json'});
- try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'نتايج تقييم المستشارين',text:`نتايج تقييم ${recs.length} موظف – ${br.join('، ')}`});return}}catch(e){if(e&&e.name==='AbortError')return}
+ try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'نتايج تقييم المستشارين',text:`نتايج تقييم ${recs.length} موظف – ${br.join('، ')} (لهشام الغمراوي ${HPHONE})`});return}}catch(e){if(e&&e.name==='AbortError')return}
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
- toast('اتنزل الملف – ابعته لهشام على الواتساب')}
+ toast('اتنزل الملف – ابعته لهشام على واتساب '+HPHONE)}
 function importFiles(files,done){let added=0,dup=0,bad=0,left=files.length;if(!left)return;
  const store=LS.get('rx_imported',[]);const ids=new Set([...store,...LS.get('rx_local',[])].map(r=>r.rid));
  [...files].forEach(f=>{const rd=new FileReader();rd.onload=()=>{try{const j=JSON.parse(rd.result);const recs=Array.isArray(j)?j:(j.recs||[]);
