@@ -832,6 +832,8 @@ function goAdmin(){if(sessionStorage.getItem('rx_mode'))openDash();else{renderLo
  const top=$('#totop');window.addEventListener('scroll',()=>top.classList.toggle('show',window.scrollY>600),{passive:true});top.onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
  loadServerCfg();flush();
  renderHome();resumeCheck();
+ // تسخين السيرفر أول ما الصفحة تفتح عشان أول بحث يبقى أسرع
+ try{if(EP()&&navigator.onLine)fetch(EP()+'?action=warm',{mode:'no-cors'}).catch(()=>{})}catch(e){}
 })();
 </script>
 </body>
