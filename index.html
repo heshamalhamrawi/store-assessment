@@ -647,10 +647,16 @@ let D={rows:[],tab:'over',f:{},last:0,timer:null};
 async function fetchRows(){const ep=EP();const local=LS.get('rx_local',[]);let rows=[];let src='local';
  if(ep&&navigator.onLine&&TOK()){try{const j=await api({action:'results',token:TOK()},20000);if(j.ok){rows=j.rows;src='sheet'}else if(j.error==='unauthorized'){sessionStorage.removeItem('rx_tok');src='expired'}}catch(e){src='err'}}
  const ids=new Set(rows.map(r=>r.rid));[...local,...LS.get('rx_imported',[])].forEach(r=>{if(!ids.has(r.rid)){ids.add(r.rid);rows.push(r)}});
+ // أي صف ناقص أو متلخبط بيتشال عشان ميوقفش الداشبورد
+ const okRow=r=>r&&typeof r==='object'&&r.rid&&r.hrid&&r.name&&Array.isArray(r.ans)&&r.ans.length>=5&&r.res&&typeof r.res.total==='number'&&(r.track==='branch'||r.track==='cotrainer')&&r.cat;
+ D.bad=rows.filter(r=>!okRow(r)).length;rows=rows.filter(okRow);rows.forEach(r=>{if(!r.ts)r.ts=r.srvTs||Date.now();r.res.comp=r.res.comp||{};r.res.subs=r.res.subs||{}});
  rows.sort((a,b)=>b.ts-a.ts);D.rows=rows;D.src=src;D.last=Date.now()}
 async function openDash(){setNav('admin');
  $('#dash').innerHTML=`<div class="wrap wide"><div class="card" style="text-align:center"><img src="${AV('chin')}" style="width:90px"><p>بجمّع النتايج…</p></div></div>`;show('dash');
- await fetchRows();renderDash();clearInterval(D.timer);D.timer=setInterval(async()=>{if($('#dash').classList.contains('hidden'))return;await fetchRows();renderDash(true)},60000)}
+ const safe=async(again)=>{try{await fetchRows();renderDash(again)}catch(e){console.error(e);
+   $('#dash').innerHTML=`<div class="wrap wide"><div class="card" style="text-align:center"><img src="${AV('worry')}" style="width:90px" alt=""><p><b>حصلت مشكلة في عرض النتايج</b></p><p class="small mut">${esc(String(e&&e.message||e))}</p><button class="btn" id="dretry">جرّب تاني</button> <button class="btn ghost" id="dhome">رجوع</button></div></div>`;
+   $('#dretry').onclick=()=>openDash();$('#dhome').onclick=renderHome}};
+ await safe(false);clearInterval(D.timer);D.timer=setInterval(async()=>{if($('#dash').classList.contains('hidden'))return;await safe(true)},60000)}
 function filtered(){const f=D.f;const now=Date.now();
  return D.rows.filter(r=>(!f.region||r.region===f.region)&&(!f.am||r.am===f.am)&&(!f.branch||r.branch===f.branch)&&(!f.cat||r.cat===f.cat)&&(!f.track||r.track===f.track)&&(!f.days||now-r.ts<=f.days*864e5)&&(!f.person||r.hrid===f.person)&&(!f.q||(r.name+' '+r.hrid).toLowerCase().includes(f.q.toLowerCase())))}
 const uniq=(rows,k)=>[...new Set(rows.map(r=>r[k]).filter(Boolean))].sort();
