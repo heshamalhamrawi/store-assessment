@@ -739,7 +739,7 @@ function renderDash(soft){
  const sel=(id,label,opts,cur)=>`<select class="in" data-f="${id}"><option value="">${label}</option>${opts.map(o=>`<option value="${esc(o[0]??o)}" ${String(cur)===String(o[0]??o)?'selected':''}>${esc(o[1]??o)}</option>`).join('')}</select>`;
  const kp=(v,k)=>`<div class="kpi"><div class="v">${v}</div><div class="k">${k}</div></div>`;
  const pass=rows.filter(r=>r.res.total>=CFG.pass).length,exc=rows.filter(r=>r.res.total>=85).length,cot=rows.filter(r=>(r.track==='cotrainer'&&r.res.total>=80)||(r.res.total>=85&&r.res.prod>=85&&r.res.exOk>=1)).length;
- const tabs=[['over','📊 نظرة عامة'],['cov','🗺️ التغطية'],['gaps','🔎 الفجوات والمقترحات'],['heat','🧭 خريطة المهارات'],['co','🎓 الكو ترينر'],['people','👥 الأفراد'],['retake','🔓 إعادة امتحان'],['set','⚙️ الإعدادات']];
+ const tabs=[['over','📊 نظرة عامة'],['cov','🗺️ التغطية'],['gaps','🔎 الفجوات والمقترحات'],['heat','🧭 خريطة المهارات'],['co','🎓 الكو ترينر'],['people','👥 الأفراد'],['retake','🔓 إعادة امتحان'],['edit','✏️ تعديل البيانات'],['set','⚙️ الإعدادات']];
  let body='';
  if(D.tab==='over')body=`<div class="grid2"><div class="card"><h3>المتوسط حسب الفرع</h3>${hbar(groupAvg(rows,'branch').slice(0,25))}</div><div class="card"><h3>المتوسط حسب مدير المنطقة</h3>${hbar(groupAvg(rows,'am'))}<h3 style="margin-top:12px">حسب الفئة</h3>${hbar(groupAvg(rows,r=>PARTS[r.cat]?.n,r=>r.res.prod))}</div></div>
   <div class="grid2"><div class="card"><h3>الاتجاه اليومي</h3>${trend(rows)}</div><div class="card"><h3>توزيع النتايج</h3>${dist(rows)}<div class="row small"><span class="pill">مبيعات ${avgOf(rows,r=>r.res.sales)}%</span><span class="pill">منتجات ${avgOf(rows,r=>r.res.prod)}%</span><span class="pill gold">المتميزين ${avgOf(rows,r=>r.res.ex)}%</span></div></div></div>`;
@@ -750,6 +750,7 @@ function renderDash(soft){
  if(D.tab==='people')body=`<div class="card"><div class="row" style="margin-bottom:10px"><input class="in" style="max-width:320px" id="fq" placeholder="ابحث بالاسم أو الكود" value="${esc(f.q||'')}"><button class="btn sec sm" id="csv">⬇️ تصدير Excel (CSV)</button></div>${peopleTable(rows)}</div>`;
  if(D.tab==='set')body=settingsHTML();
  if(D.tab==='retake')body=retakeHTML();
+ if(D.tab==='edit')body=editHTML();
  $('#dash').innerHTML=`<div class="wrap wide">
  <div class="dhead"><div style="flex:1;min-width:220px"><div class="small" style="opacity:.8">لوحة التدريب والتطوير · راية تريد</div><h1>أهلاً يا دكتور هشام 👋</h1><div class="small" style="opacity:.85">متابعة لحظية لنتايج الفروع، الفجوات، والتغطية، وترشيحات الكو ترينر</div></div><div class="row" style="gap:8px"><span class="live"><i></i> ${D.src==='sheet'?'متصل بالسيرفر':D.src==='expired'?'الجلسة خلصت – ادخل تاني':D.src==='err'?'تعذر الاتصال بالسيرفر':'الجهاز ده + الملفات المستوردة ('+LS.get('rx_imported',[]).length+')'} · آخر تحديث ${new Date(D.last).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})}</span>
  <button class="btn sec sm" id="imp">📥 استيراد نتايج</button><button class="btn sec sm" id="rf">🔄 تحديث</button><button class="btn wsm sm" id="rep">📤 تقرير للمديرين</button><button class="btn sec sm" id="out">خروج</button></div></div>
@@ -769,6 +770,7 @@ function renderDash(soft){
  if($('#csv'))$('#csv').onclick=()=>exportCSV(rows);
  if(D.tab==='set')bindSettings();
  if(D.tab==='retake')bindRetake();
+ if(D.tab==='edit')bindEdit();
 }
 function modal(title,html,onReady){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="box"><div class="mh"><b style="flex:1">${esc(title)}</b><button class="btn sec sm" data-pr>🖨️ طباعة / حفظ PDF</button><button class="btn sec sm" data-x>✕</button></div><div class="wrap" style="max-width:none">${html}</div></div>`;
  document.body.appendChild(m);$('[data-x]',m).onclick=()=>m.remove();$('[data-pr]',m).onclick=()=>{const t0=document.title;document.title=m.dataset.fn||cleanFn(title+' - '+ymd());document.body.classList.add('printing-modal');$$('details',m).forEach(d=>d.open=true);window.print();setTimeout(()=>{document.body.classList.remove('printing-modal');document.title=t0},800)};
@@ -786,6 +788,36 @@ function bindRetake(){const go=async()=>{const h=$('#rtq').value.replace(/\D/g,'
    const draw=j=>{$('#rtout').innerHTML=retakeView(j);$$('#rtout [data-g]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{const r=await api({action:'grant',token:TOK(),hrid:j.hrid,track:b.dataset.g,add:+b.dataset.a},20000);if(r.ok){j.att=r.att;draw(j);toast(+b.dataset.a?'اتفتحت محاولة زيادة':'اتقفل')}else toast(r.error||'حصلت مشكلة')}catch(e){toast('مش قادر أوصل للسيرفر')}})};draw(j)}
   catch(e){$('#rtout').innerHTML='<p class="small" style="color:var(--bad)">مش قادر أوصل للسيرفر</p>'}};
  $('#rtgo').onclick=go;$('#rtq').onkeydown=e=>{if(e.key==='Enter')go()}}
+// ═══════════ تعديل بيانات الموظفين والفروع (بيتحفظ في الشيت على السيرفر)
+function editHTML(){if(!EP()||sessionStorage.getItem('rx_mode')!=='srv')return `<div class="card"><p>تعديل البيانات محتاج تكون داخل بالسيرفر.</p></div>`;
+ return `<div class="card"><h2>👤 بيانات موظف</h2><p class="small mut">دوّر بالكود الوظيفي وعدّل الاسم أو الوظيفة أو الفرع. لو الكود مش موجود تقدر تضيفه.</p>
+ <div class="row nowrap" style="gap:8px"><input class="in" id="eq" inputmode="numeric" dir="ltr" placeholder="HR ID" style="max-width:220px"><button class="btn" id="ego">بحث</button></div><div id="eout" style="margin-top:12px" aria-live="polite"></div></div>
+ <div class="card"><h2>🏬 بيانات فرع</h2><p class="small mut">مدير الفرع ومدير المنطقة وأرقامهم وإيميلاتهم (بتشغّل زراير الواتساب والإيميل في النتايج).</p>
+ <div class="row nowrap" style="gap:8px"><select class="in" id="bsel" aria-label="الفرع"><option value="">… حمّل الفروع</option></select><button class="btn sec" id="bload">تحميل</button></div><div id="bout" style="margin-top:12px"></div></div>`}
+let EDB=null;
+async function edBranches(){if(EDB)return EDB;const j=await api({action:'emp_get',token:TOK(),hrid:''},20000);if(!j.ok)throw new Error(j.error==='unauthorized'?'الجلسة خلصت – ادخل تاني':j.error);EDB=j.branches;return EDB}
+function bindEdit(){
+ const fill=async()=>{try{const B=await edBranches();$('#bsel').innerHTML='<option value="">اختار الفرع</option>'+B.map(b=>`<option>${esc(b.branch)}</option>`).join('')}catch(e){toast(e.message||'مش قادر أوصل للسيرفر')}};
+ fill();$('#bload').onclick=fill;
+ $('#bsel').onchange=()=>{const b=(EDB||[]).find(x=>x.branch===$('#bsel').value);if(!b){$('#bout').innerHTML='';return}
+  const f=(k,l,t='text',d='rtl')=>`<label class="lb">${l}</label><input class="in" data-k="${k}" type="${t}" dir="${d}" value="${esc(b[k]||'')}">`;
+  $('#bout').innerHTML=`<div class="grid2">${f('bm','مدير الفرع')}${f('am','مدير المنطقة')}${f('region','المنطقة')}<div></div>${f('bm_phone','موبايل مدير الفرع','tel','ltr')}${f('bm_email','إيميل مدير الفرع','email','ltr')}${f('am_phone','موبايل مدير المنطقة','tel','ltr')}${f('am_email','إيميل مدير المنطقة','email','ltr')}</div><button class="btn" id="bsave" style="margin-top:12px">💾 حفظ بيانات الفرع</button>`;
+  $('#bsave').onclick=async()=>{const br={branch:b.branch};$$('#bout [data-k]').forEach(i=>br[i.dataset.k]=i.value.trim());$('#bsave').disabled=true;
+   try{const r=await api({action:'branch_set',token:TOK(),br},20000);if(r.ok){Object.assign(b,br);toast('اتحفظ – بيوصل للفروع خلال 10 دقايق')}else toast(r.error||'حصلت مشكلة')}catch(e){toast('مش قادر أوصل للسيرفر')}finally{$('#bsave').disabled=false}}};
+ const go=async()=>{const h=$('#eq').value.replace(/\D/g,'');if(h.length<3){toast('اكتب الكود');return}$('#eout').innerHTML='<p class="small mut">…</p>';
+  try{const j=await api({action:'emp_get',token:TOK(),hrid:h},20000);if(!j.ok){$('#eout').innerHTML='<p class="small" style="color:var(--bad)">'+esc(j.error==='unauthorized'?'الجلسة خلصت – ادخل تاني':j.error)+'</p>';return}
+   EDB=j.branches;const e=j.emp||{code:h,name:'',pos:'',branch:''};const done=(j.att?j.att.branch.used+j.att.cotrainer.used:0);
+   $('#eout').innerHTML=`${j.emp?'':'<p class="small" style="color:var(--mid)">الكود ده مش موجود – املا البيانات وهيتضاف.</p>'}
+    <label class="lb">الاسم</label><input class="in" id="en" value="${esc(e.name)}">
+    <label class="lb">الوظيفة</label><input class="in" id="ep" value="${esc(e.pos)}">
+    <label class="lb">الفرع</label><select class="in" id="eb">${(EDB||[]).map(b=>`<option ${b.branch===e.branch?'selected':''}>${esc(b.branch)}</option>`).join('')}</select>
+    ${done?`<label class="row" style="gap:8px;margin-top:10px;align-items:center"><input type="checkbox" id="efix" checked> <span class="small">عدّل كمان في نتايجه اللي اتسجلت (${done} امتحان)</span></label>`:''}
+    <button class="btn" id="esave" style="margin-top:12px">💾 ${j.emp?'حفظ التعديل':'إضافة الموظف'}</button>`;
+   $('#esave').onclick=async()=>{const emp={code:h,name:$('#en').value.trim(),pos:$('#ep').value.trim(),branch:$('#eb').value};$('#esave').disabled=true;
+    try{const r=await api({action:'emp_set',token:TOK(),emp,fixResults:!!($('#efix')&&$('#efix').checked)},20000);
+     if(r.ok){toast((r.how==='added'?'اتضاف':'اتعدّل')+(r.fixed?' + اتعدّل في '+r.fixed+' نتيجة':''));if(r.fixed){D.last=0;await fetchRows()}}else toast(r.error||'حصلت مشكلة')}catch(e){toast('مش قادر أوصل للسيرفر')}finally{$('#esave').disabled=false}}}
+  catch(e){$('#eout').innerHTML='<p class="small" style="color:var(--bad)">مش قادر أوصل للسيرفر</p>'}};
+ $('#ego').onclick=go;$('#eq').onkeydown=e=>{if(e.key==='Enter')go()}}
 function closeModal(){const m=$$('.modal').pop();if(m)m.remove()}
 function openPerson(rid){const r=D.rows.find(x=>x.rid===rid);if(!r)return;
  modal('تقرير '+r.name,`<div style="margin-bottom:10px">${refHTML(r)}${r.tampered?' <span class="pill bad">الدرجة اللي في الملف كانت متعدلة – اتصححت من الإجابات</span>':''}${r.flags&&r.flags.length?' <span class="pill bad">'+esc(r.flags.join(' · '))+'</span>':''}</div>`+resultHTML(r,true)+`<div class="card noprint"><div class="grid2">${contactBtns(r)}</div></div>`,m=>{m.dataset.fn=fileBase(r);bindContacts(m,r);bindChips('.modal')})}
