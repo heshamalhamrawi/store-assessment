@@ -429,6 +429,8 @@ function blockMsg(a,track){const l=a.last||{};const dt=l.ts?new Date(l.ts).toLoc
  return `<div class="ucard" style="border-color:var(--bad);background:#FDECEC;margin-top:10px"><b style="color:var(--bad)">⛔ مش مسموح تمتحن «${TRK[track]}» تاني</b>
  <p class="small" style="margin:6px 0 0">امتحنت قبل كده ${a.used>1?a.used+' مرات':'مرة'}${dt?'، آخر مرة يوم '+dt:''}${l.ref?' – رقم مرجعي <span class="num" dir="ltr">'+esc(l.ref)+'</span>':''}، ونتيجتك متسجلة عند د. هشام.</p>
  <p class="small mut" style="margin:6px 0 0">التقييم بيتعمل مرة واحدة بس عشان يبقى عادل لكل الفروع. لو محتاج تعيد لسبب (عطل، النت قطع…) اطلب من مدير الفرع يكلم د. هشام يفتحلك محاولة.</p></div>`}
+async function liveBranches(){if(!EP()||!navigator.onLine)return;try{const j=await api({action:'branches'},15000);if(j&&j.ok&&Array.isArray(j.branches)&&j.branches.length){STAFF.branches=j.branches;STAFF.live=1;if($('#pb')&&!HOME.u){const v=$('#pb').value;$('#pb').innerHTML=branchOpts(v)}}}catch(e){}}
+function brOf(l){return STAFF.branches.find(b=>b.label===l)||null}
 function updStart(){const ok=!!(HOME.u||HOME.manual)&&!!HOME.cat;$('#start').disabled=!ok;
  $('#shint').textContent=ok?`جاهز: ${HOME.track==='cotrainer'?'ترشيح كو ترينر':'تقييم المستشار'} · ${PARTS[HOME.cat].n}`:(!HOME.cat?'اختار فئتك':'اكتب كودك الوظيفي')}
 function readUser(){if(HOME.u)return HOME.u;const b=STAFF.branches.find(x=>x.label===$('#pb')?.value);
@@ -674,18 +676,25 @@ async function renderLogin(){setNav('admin');
 }
 let D={rows:[],tab:'over',f:{},last:0,timer:null};
 async function fetchRows(){const ep=EP();const local=LS.get('rx_local',[]);let rows=[];let src='local';
- if(ep&&navigator.onLine&&TOK()){try{const j=await api({action:'results',token:TOK()},20000);if(j.ok){rows=j.rows;src='sheet'}else if(j.error==='unauthorized'){sessionStorage.removeItem('rx_tok');src='expired'}}catch(e){src='err'}}
+ if(ep&&navigator.onLine&&TOK()){try{const[j,ro]=await Promise.all([api({action:'results',token:TOK()},25000),D.roster&&Date.now()-D.rosterAt<300000?Promise.resolve(null):api({action:'roster',token:TOK()},25000).catch(()=>null)]);
+  if(j.ok){rows=j.rows;src='sheet';D.srvRows=rows}else if(j.error==='unauthorized'){sessionStorage.removeItem('rx_tok');sessionStorage.removeItem('rx_mode');D.expired=1;return}
+  if(ro&&ro.ok){D.roster=ro;D.rosterAt=Date.now();if(ro.branches&&ro.branches.length)STAFF.branches=ro.branches}}catch(e){src='err';if(D.srvRows){rows=D.srvRows.slice();src='sheet-old'}}}
  const ids=new Set(rows.map(r=>r.rid));[...local,...LS.get('rx_imported',[])].forEach(r=>{if(!ids.has(r.rid)){ids.add(r.rid);rows.push(r.ans&&!(r.bv>=FIX_TS)?rescore(r):r)}});
  // أي صف ناقص أو متلخبط بيتشال عشان ميوقفش الداشبورد
  const okRow=r=>r&&typeof r==='object'&&r.rid&&r.hrid&&r.name&&Array.isArray(r.ans)&&r.ans.length>=5&&r.res&&typeof r.res.total==='number'&&(r.track==='branch'||r.track==='cotrainer')&&r.cat;
- D.bad=rows.filter(r=>!okRow(r)).length;rows=rows.filter(okRow);rows.forEach(r=>{if(!r.ts)r.ts=r.srvTs||Date.now();r.res.comp=r.res.comp||{};r.res.subs=r.res.subs||{}});
+ D.bad=rows.filter(r=>!okRow(r)).length;rows=rows.filter(okRow);rows.forEach(r=>{if(!r.ts)r.ts=r.srvTs||Date.now();r.res.comp=r.res.comp||{};r.res.subs=r.res.subs||{};const b=brOf(r.branch);if(b){r.am=b.am||r.am;r.region=b.region||r.region;r.bm=b.bm||r.bm}});
  rows.sort((a,b)=>b.ts-a.ts);D.rows=rows;D.src=src;D.last=Date.now()}
 async function openDash(){setNav('admin');
  $('#dash').innerHTML=`<div class="wrap wide"><div class="card" style="text-align:center"><img src="${AV('chin')}" style="width:90px"><p>بجمّع النتايج…</p></div></div>`;show('dash');
- const safe=async(again)=>{try{await fetchRows();renderDash(again)}catch(e){console.error(e);
+ const safe=async(again)=>{try{await fetchRows();if(D.expired){D.expired=0;clearInterval(D.timer);toast('الجلسة خلصت – ادخل تاني');renderLogin();show('login');return}renderDash(again)}catch(e){console.error(e);
    $('#dash').innerHTML=`<div class="wrap wide"><div class="card" style="text-align:center"><img src="${AV('worry')}" style="width:90px" alt=""><p><b>حصلت مشكلة في عرض النتايج</b></p><p class="small mut">${esc(String(e&&e.message||e))}</p><button class="btn" id="dretry">جرّب تاني</button> <button class="btn ghost" id="dhome">رجوع</button></div></div>`;
    $('#dretry').onclick=()=>openDash();$('#dhome').onclick=renderHome}};
  await safe(false);clearInterval(D.timer);D.timer=setInterval(async()=>{if($('#dash').classList.contains('hidden'))return;await safe(true)},60000)}
+function personOpts(all,f){const inScope=br=>{const b=brOf(br);return(!f.branch||br===f.branch)&&(!f.am||(b?b.am:'')===f.am)&&(!f.region||(b?b.region:'')===f.region)};
+ const done=new Set(all.map(r=>r.hrid));const m=new Map();
+ ((D.roster&&D.roster.emps)||[]).filter(e=>inScope(e.branch)).forEach(e=>m.set(e.code,(done.has(e.code)?'✔ ':'○ ')+e.name+' · '+e.code));
+ all.filter(r=>inScope(r.branch)).forEach(r=>{if(!m.has(r.hrid))m.set(r.hrid,'✔ '+r.name+' · '+r.hrid)});
+ return[...m.entries()].sort((a,b)=>a[1].slice(2).localeCompare(b[1].slice(2)))}
 function filtered(){const f=D.f;const now=Date.now();
  return D.rows.filter(r=>(!f.region||r.region===f.region)&&(!f.am||r.am===f.am)&&(!f.branch||r.branch===f.branch)&&(!f.cat||r.cat===f.cat)&&(!f.track||r.track===f.track)&&(!f.days||now-r.ts<=f.days*864e5)&&(!f.person||r.hrid===f.person)&&(!f.q||(r.name+' '+r.hrid).toLowerCase().includes(f.q.toLowerCase())))}
 const uniq=(rows,k)=>[...new Set(rows.map(r=>r[k]).filter(Boolean))].sort();
@@ -725,7 +734,7 @@ function coTrainers(rows){const by={};rows.forEach(r=>{const ok=(r.track==='cotr
   return `<div class="card"><h3>${PARTS[c].e} ${PARTS[c].n}</h3>${L.length?`<div class="tbw"><table class="tb"><tr><th>#</th><th>الاسم</th><th>الفرع</th><th>الكلي</th><th>المنتج</th><th>⭐</th><th>المسار</th><th>مؤشر الترشيح</th></tr>${L.map((r,i)=>`<tr data-rid="${r.rid}" style="cursor:pointer"><td>${i===0?'🥇':i===1?'🥈':i===2?'🥉':i+1}</td><td>${esc(r.name)}</td><td>${esc(r.branch)}</td><td>${r.res.total}%</td><td>${r.res.prod}%</td><td>${r.res.exOk}/${r.res.exN}</td><td>${r.track==='cotrainer'?'🎓 كو ترينر':'تقييم'}</td><td><b>${r.sc}</b></td></tr>`).join('')}</table></div>`:'<p class="mut small">لسه مفيش مرشحين في الفئة دي (الشرط: 85%+ كلي ومنتج + سؤال متميزين، أو 80%+ في مسار الكو ترينر).</p>'}</div>`}).join('')}
 function peopleTable(rows){return `<div class="tbw"><table class="tb"><tr><th>التاريخ</th><th>الاسم</th><th>الفرع</th><th>مدير المنطقة</th><th>الفئة</th><th>الكلي</th><th>مبيعات</th><th>منتج</th><th>⭐</th><th>المستوى</th></tr>${rows.map(r=>`<tr data-rid="${r.rid}" style="cursor:pointer"><td class="small">${fmtD(r.ts)}</td><td><b>${esc(r.name)}</b><br><span class="small mut">${esc(r.hrid)}</span></td><td>${esc(r.branch)}</td><td>${esc(r.am)}</td><td>${PARTS[r.cat]?.short||''}${r.track==='cotrainer'?' 🎓':''}</td><td><span class="sc ${clsOf(r.res.total)}">${r.res.total}%</span></td><td>${r.res.sales}%</td><td>${r.res.prod}%</td><td>${r.res.exOk}/${r.res.exN}</td><td class="small">${levelOf(r.res,r.track).n}<br>${r.ref?'<span class="pill ok" title="'+esc(r.ref)+'">✔ موثقة</span>':'<span class="pill mid">غير موثقة</span>'}${r.tampered?' <span class="pill bad">الدرجة اتعدّلت يدوي</span>':''}</td></tr>`).join('')}</table></div>`}
 
-const RG={regions:[...new Set(STAFF.branches.map(b=>b.region).filter(Boolean))].sort(),ams:[...new Set([...(STAFF.areaManagers||[]),...STAFF.branches.map(b=>b.am)].filter(Boolean))].sort()};
+function RGf(){return{regions:[...new Set(STAFF.branches.map(b=>b.region).filter(Boolean))].sort(),ams:[...new Set([...(STAFF.areaManagers||[]),...STAFF.branches.map(b=>b.am)].filter(Boolean))].sort()}}
 const REGN={'Greater Cairo':'القاهرة الكبرى','Alex':'الإسكندرية','Upper Egypt':'الصعيد','Delta':'الدلتا'};
 function coverage(rows){const f=D.f;const br=STAFF.branches.filter(b=>(!f.am||b.am===f.am)&&(!f.region||b.region===f.region));
  const list=br.map(b=>{const rr=rows.filter(r=>r.branch===b.label);const people=new Set(rr.map(r=>r.hrid)).size;const hc=b.hc||0;return{b,people,hc,cov:hc?Math.min(100,Math.round(people/hc*100)):0,avg:rr.length?Math.round(rr.reduce((s,r)=>s+r.res.total,0)/rr.length):null}}).sort((a,b)=>a.cov-b.cov||a.b.label.localeCompare(b.b.label));
@@ -736,7 +745,7 @@ function coverage(rows){const f=D.f;const br=STAFF.branches.filter(b=>(!f.am||b.
  <div class="card"><h3>كل الفروع (${list.length})</h3><div class="tbw"><table class="tb"><tr><th>الفرع</th><th>مدير الفرع</th><th>مدير المنطقة</th><th>المنطقة</th><th>الفريق</th><th>اتقيّم</th><th>التغطية</th><th>المتوسط</th></tr>${list.map(x=>`<tr data-br="${esc(x.b.label)}" style="cursor:pointer"><td><b>${esc(x.b.label)}</b></td><td class="small">${esc(x.b.bm||'—')}</td><td class="small">${esc(x.b.am||'—')}</td><td class="small">${esc(REGN[x.b.region]||x.b.region||'')}</td><td>${x.hc}</td><td>${x.people}</td><td><span class="sc ${x.cov>=80?'ok':x.cov>=40?'mid':'bad'}">${x.cov}%</span></td><td>${x.avg==null?'<span class="mut">—</span>':`<span class="sc ${clsOf(x.avg)}">${x.avg}%</span>`}</td></tr>`).join('')}</table></div><p class="small mut">دوس على أي فرع عشان تفلتر عليه. عدد الفريق من بيانات منصة المستشار.</p></div>`}
 function renderDash(soft){
  const rows=filtered(),all=D.rows,f=D.f;
- const sel=(id,label,opts,cur)=>`<select class="in" data-f="${id}"><option value="">${label}</option>${opts.map(o=>`<option value="${esc(o[0]??o)}" ${String(cur)===String(o[0]??o)?'selected':''}>${esc(o[1]??o)}</option>`).join('')}</select>`;
+ const sel=(id,label,opts,cur)=>`<select class="in" data-f="${id}" aria-label="${label}"><option value="">${label}</option>${opts.map(x=>Array.isArray(x)?x:[x,x]).map(([v,t])=>`<option value="${esc(v)}" ${String(cur)===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
  const kp=(v,k)=>`<div class="kpi"><div class="v">${v}</div><div class="k">${k}</div></div>`;
  const pass=rows.filter(r=>r.res.total>=CFG.pass).length,exc=rows.filter(r=>r.res.total>=85).length,cot=rows.filter(r=>(r.track==='cotrainer'&&r.res.total>=80)||(r.res.total>=85&&r.res.prod>=85&&r.res.exOk>=1)).length;
  const tabs=[['over','📊 نظرة عامة'],['cov','🗺️ التغطية'],['gaps','🔎 الفجوات والمقترحات'],['heat','🧭 خريطة المهارات'],['co','🎓 الكو ترينر'],['people','👥 الأفراد'],['retake','🔓 إعادة امتحان'],['edit','✏️ تعديل البيانات'],['set','⚙️ الإعدادات']];
@@ -752,10 +761,10 @@ function renderDash(soft){
  if(D.tab==='retake')body=retakeHTML();
  if(D.tab==='edit')body=editHTML();
  $('#dash').innerHTML=`<div class="wrap wide">
- <div class="dhead"><div style="flex:1;min-width:220px"><div class="small" style="opacity:.8">لوحة التدريب والتطوير · راية تريد</div><h1>أهلاً يا دكتور هشام 👋</h1><div class="small" style="opacity:.85">متابعة لحظية لنتايج الفروع، الفجوات، والتغطية، وترشيحات الكو ترينر</div></div><div class="row" style="gap:8px"><span class="live"><i></i> ${D.src==='sheet'?'متصل بالسيرفر':D.src==='expired'?'الجلسة خلصت – ادخل تاني':D.src==='err'?'تعذر الاتصال بالسيرفر':'الجهاز ده + الملفات المستوردة ('+LS.get('rx_imported',[]).length+')'} · آخر تحديث ${new Date(D.last).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})}</span>
+ <div class="dhead"><div style="flex:1;min-width:220px"><div class="small" style="opacity:.8">لوحة التدريب والتطوير · راية تريد</div><h1>أهلاً يا دكتور هشام 👋</h1><div class="small" style="opacity:.85">متابعة لحظية لنتايج الفروع، الفجوات، والتغطية، وترشيحات الكو ترينر</div></div><div class="row" style="gap:8px"><span class="live"><i></i> ${D.src==='sheet'?'متصل بالسيرفر':D.src==='sheet-old'?'⚠️ النت فصل – بعرض آخر نتايج اتحمّلت':D.src==='expired'?'الجلسة خلصت – ادخل تاني':D.src==='err'?'تعذر الاتصال بالسيرفر':'الجهاز ده + الملفات المستوردة ('+LS.get('rx_imported',[]).length+')'} · آخر تحديث ${new Date(D.last).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})}</span>
  <button class="btn sec sm" id="imp">📥 استيراد نتايج</button><button class="btn sec sm" id="rf">🔄 تحديث</button><button class="btn wsm sm" id="rep">📤 تقرير للمديرين</button><button class="btn sec sm" id="out">خروج</button></div></div>
  ${!EP()?'<div class="warn" style="margin-bottom:12px">📥 شغال من غير شيت: النتايج من الجهاز ده + ملفات النتايج اللي المديرين بعتوهالك. دوس «استيراد نتايج» واختار الملفات (ممكن كذا ملف مرة واحدة، والمكرر بيتشال لوحده).</div>':''}
- <div class="card noprint"><div class="filters">${sel('days','كل الفترات',[[1,'النهارده'],[7,'آخر 7 أيام'],[30,'آخر 30 يوم'],[90,'آخر 3 شهور']],f.days)}${sel('region','كل المناطق',RG.regions.map(x=>[x,REGN[x]||x]),f.region)}${sel('am','كل مديري المناطق',RG.ams.filter(a=>!f.region||STAFF.branches.some(b=>b.am===a&&b.region===f.region)),f.am)}${sel('branch','كل الفروع ('+STAFF.branches.length+')',STAFF.branches.filter(b=>(!f.am||b.am===f.am)&&(!f.region||b.region===f.region)).map(b=>b.label).sort(),f.branch)}${sel('person','كل الموظفين',[...new Map(all.filter(r=>(!f.branch||r.branch===f.branch)&&(!f.am||r.am===f.am)).map(r=>[r.hrid,r.name+' · '+r.hrid])).entries()].sort((a,b)=>a[1].localeCompare(b[1])),f.person)}${sel('cat','كل الفئات',['mda','sda','it','tv','mob'].map(c=>[c,PARTS[c].n]),f.cat)}${sel('track','كل المسارات',[['branch','تقييم المستشار'],['cotrainer','الكو ترينر']],f.track)}</div></div>
+ <div class="card noprint"><div class="filters">${sel('days','كل الفترات',[[1,'النهارده'],[7,'آخر 7 أيام'],[30,'آخر 30 يوم'],[90,'آخر 3 شهور']],f.days)}${sel('region','كل المناطق',RGf().regions.map(x=>[x,REGN[x]||x]),f.region)}${sel('am','كل مديري المناطق',RGf().ams.filter(a=>!f.region||STAFF.branches.some(b=>b.am===a&&b.region===f.region)),f.am)}${sel('branch','كل الفروع ('+STAFF.branches.length+')',STAFF.branches.filter(b=>(!f.am||b.am===f.am)&&(!f.region||b.region===f.region)).map(b=>b.label).sort(),f.branch)}${sel('person','كل الموظفين',personOpts(all,f),f.person)}${sel('cat','كل الفئات',['mda','sda','it','tv','mob'].map(c=>[c,PARTS[c].n]),f.cat)}${sel('track','كل المسارات',[['branch','تقييم المستشار'],['cotrainer','الكو ترينر']],f.track)}</div></div>
  <div class="kpis">${kp(rows.length,'عدد الممتحنين')}${kp(uniq(rows,'branch').length+'/'+STAFF.branches.length,'فروع اتقيّمت')}${kp(avgOf(rows,r=>r.res.total)+'%','متوسط النتيجة')}${kp((rows.length?Math.round(pass/rows.length*100):0)+'%','نسبة النجاح ('+CFG.pass+'%+)')}${kp(exc,'ممتاز (85%+)')}${kp(cot,'مرشحين كو ترينر')}${kp(rows.filter(r=>r.res.total<CFG.pass).length,'محتاجين كوتشينج')}</div>
  <div class="tabs noprint" id="dtabs">${tabs.map(t=>`<button class="tab ${D.tab===t[0]?'on':''}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div>${body}</div>`;
  $$('#dash [data-f]').forEach(s=>s.onchange=()=>{D.f[s.dataset.f]=s.value?(s.dataset.f==='days'?+s.value:s.value):'';if(s.dataset.f==='am'||s.dataset.f==='region'){D.f.branch='';D.f.person=''}if(s.dataset.f==='branch')D.f.person='';renderDash()});
@@ -914,8 +923,8 @@ function goAdmin(){if(sessionStorage.getItem('rx_mode'))openDash();else{renderLo
  const top=$('#totop');window.addEventListener('scroll',()=>top.classList.toggle('show',window.scrollY>600),{passive:true});top.onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
  loadServerCfg();flush();
  renderHome();resumeCheck();
- // تسخين السيرفر أول ما الصفحة تفتح عشان أول بحث يبقى أسرع
- try{if(EP()&&navigator.onLine)fetch(EP()+'?action=warm',{mode:'no-cors'}).catch(()=>{})}catch(e){}
+ // قايمة الفروع الحالية من السيرفر (بتسخّنه كمان عشان أول بحث يبقى أسرع)
+ liveBranches();
 })();
 </script>
 </body>
