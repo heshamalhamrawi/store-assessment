@@ -480,7 +480,7 @@ function buildExam(){
  return [...tag(sales,'sales'),...(sEx?[{q:sEx,part:'sales',ex:1}]:[]),...tag(prod,'prod'),...(pEx?[{q:pEx,part:'prod',ex:1}]:[])];
 }
 function startExam(){
- ST.qs=buildExam();ST.i=0;ST.ans=[];ST.t0=Date.now();ST.tabs=0;
+ ST.bv=FIX_TS;ST.qs=buildExam();ST.i=0;ST.ans=[];ST.t0=Date.now();ST.tabs=0;
  // ترتيب الاختيارات العشوائي لكل سؤال
  ST.qs.forEach(it=>{const q=it.q;
   if(q.t==='sjt'||q.t==='multi')it.perm=shuffle(q.o.map((_,i)=>i));
@@ -490,14 +490,14 @@ function startExam(){
 }
 // ═══════════ حفظ التقدم (لو الصفحة اتقفلت أو النت قطع يكمل من نفس السؤال)
 function saveProgress(){try{if(!ST.user||!ST.qs.length)return;
- LS.set('rx_prog',{v:FIX_TS,ts:Date.now(),user:ST.user,examiner:ST.examiner,track:ST.track,cat:ST.cat,i:ST.i,ans:ST.ans,t0:ST.t0,tabs:ST.tabs,left:ST.left,
+ LS.set('rx_prog',{v:ST.bv||FIX_TS,ts:Date.now(),user:ST.user,examiner:ST.examiner,track:ST.track,cat:ST.cat,i:ST.i,ans:ST.ans,t0:ST.t0,tabs:ST.tabs,left:ST.left,
   qs:ST.qs.map(it=>({id:it.q.gen?undefined:it.q.id,gen:it.q.gen||undefined,seed:it.q.seed,part:it.part,ex:it.ex?1:0,perm:it.perm,ansList:it.ansList}))})}catch(e){}}
 function clearProgress(){try{localStorage.removeItem('rx_prog')}catch(e){}}
-function resumeCheck(){const p=LS.get('rx_prog',null);if(!p||!p.qs||!p.user)return;if(p.v!==FIX_TS){clearProgress();return}
+function resumeCheck(){const p=LS.get('rx_prog',null);if(!p||!p.qs||!p.user)return;if(!p.v){clearProgress();return}
  if(Date.now()-p.ts>12*3600e3){clearProgress();return}
  const qs=p.qs.map(x=>{const q=getQ(x);return q?{q,part:x.part,ex:x.ex,perm:x.perm,ansList:x.ansList}:null});if(qs.some(x=>!x)){clearProgress();return}
  modal('عندك تقييم ما خلصش',`<p><b>${esc(p.user.name)}</b> – وقفت عند سؤال <b>${p.i+1}</b> من ${qs.length}.</p><p class="small mut">تكمل من نفس السؤال وبالوقت اللي كان فاضل؟</p><div class="grid2" style="margin-top:12px"><button class="btn" id="rsY">كمّل التقييم</button><button class="btn ghost" id="rsN">ابدأ من جديد</button></div>`,m=>{
-  $('#rsY',m).onclick=()=>{closeModal();Object.assign(ST,{user:p.user,examiner:p.examiner,track:p.track,cat:p.cat,qs,i:p.i,ans:p.ans||[],t0:p.t0,tabs:p.tabs||0});ST.resumeLeft=p.left;renderQ();show('quiz');toast('كمّلنا من مكان ما وقفت')};
+  $('#rsY',m).onclick=()=>{closeModal();Object.assign(ST,{bv:p.v,user:p.user,examiner:p.examiner,track:p.track,cat:p.cat,qs,i:p.i,ans:p.ans||[],t0:p.t0,tabs:p.tabs||0});ST.resumeLeft=p.left;renderQ();show('quiz');toast('كمّلنا من مكان ما وقفت')};
   $('#rsN',m).onclick=()=>{clearProgress();closeModal()};const pb=$('[data-pr]',m);if(pb)pb.remove()})}
 window.addEventListener('beforeunload',e=>{if(!$('#quiz').classList.contains('hidden')&&ST.qs.length){saveProgress();e.preventDefault();e.returnValue=''}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!$('#quiz').classList.contains('hidden'))ST.tabs++});
@@ -601,7 +601,7 @@ function shareText(rec){const r=rec.res,lv=levelOf(r,rec.track);const plan=actio
 async function finish(){
  const ans=ST.ans,res=compute(ans);const u=ST.user;
  const rec={rid:Date.now().toString(36)+Math.random().toString(36).slice(2,7),ts:Date.now(),hrid:u.code,name:u.name,pos:u.pos||'',branch:u.branch,bm:u.bm||'',am:u.am||'',region:u.region||'',manual:u.manual?1:0,
-  examiner:ST.examiner,track:ST.track,cat:ST.cat,bv:FIX_TS,bm_phone:u.bm_phone||'',bm_email:u.bm_email||'',am_phone:u.am_phone||'',am_email:u.am_email||'',dur:Math.round((Date.now()-ST.t0)/1000),tabs:ST.tabs,res,ans};
+  examiner:ST.examiner,track:ST.track,cat:ST.cat,bv:ST.bv||FIX_TS,bm_phone:u.bm_phone||'',bm_email:u.bm_email||'',am_phone:u.am_phone||'',am_email:u.am_email||'',dur:Math.round((Date.now()-ST.t0)/1000),tabs:ST.tabs,res,ans};
  const seen=new Set(LS.get('rx_seen_'+u.code,[]));ans.forEach(a=>seen.add(a.id));LS.set('rx_seen_'+u.code,[...seen].slice(-300));
  const all=LS.get('rx_local',[]);all.push(rec);LS.set('rx_local',all.slice(-500));
  clearProgress();queuePush(rec);renderResult(rec);
